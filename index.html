@@ -6,6 +6,9 @@
 <meta name="claude:search" content="العالمية: تطبيق عربي لإدارة ورشة صيانة سكوترات كهربائية وبطاريات ليثيوم: مخزن قطع الغيار، اليومية التي تخصم من المخزون، المصروفات والمرتبات والإيجار، وتقارير الأرباح اليومية والأسبوعية والشهرية. مصمم للموبايل والأندرويد.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b1b3a">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap">
 <style>
 :root{--bg:#f2f5f7;--card:#fff;--tx:#17202a;--mu:#6b7683;--pr:#0f766e;--bd:#e3e8ec;--rd:#dc2626;--gn:#16a34a;--am:#d97706;--hd:#0f766e;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
@@ -285,6 +288,7 @@ function moreV(){
  return h}
 function restoreB(){try{var d=JSON.parse($('rs').value);if(d.parts&&d.log){S={parts:d.parts,log:d.log,exp:d.exp||[],emp:d.emp||[],fixed:d.fixed||[],att:d.att||[]};save();tab('home')}else throw 0}catch(e){msg('النص غير صالح')}}
 load();render();connect();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(function(){});
 </script>
 </body>
 </html>
