@@ -190,15 +190,15 @@ function jobsV(){
  '<label>القطع المستخدمة</label><div class="row"><select id="ps" style="flex:3"><option value="">اختر قطعة...</option>'+S.parts.map(function(p){return '<option value="'+p.id+'">'+esc(p.name)+(isOwner()?' ('+p.qty+')':'')+'</option>'}).join('')+'</select><input id="pq" type="number" inputmode="decimal" placeholder="كمية" style="flex:1"></div>'+
  '<button class="btn o" onclick="addCart()">+ أضف القطعة</button>';
  var tp=0;cart.forEach(function(c,k){var p=P(c.id),l=p.price*c.q;tp+=l;h+='<div class="bar"><span>'+esc(p.name)+' × '+c.q+'</span><span>'+fmt(l)+' <button class="btn s r" onclick="cart.splice('+k+',1);render()">✕</button></span></div>'});
- h+='<div class="row"><div><label>أجرة المصنعية</label><input type="number" inputmode="decimal" value="'+esc(J.lb)+'" oninput="J.lb=this.value"></div><div><label>المدفوع (فاضي = كامل)</label><input type="number" inputmode="decimal" value="'+esc(J.pd)+'" oninput="J.pd=this.value"></div></div>'+
- pmSel()+'<div class="mu" style="margin-top:8px">إجمالي القطع: '+fmt(tp)+'</div><button class="btn" onclick="saveJob()">حفظ وخصم من المخزن</button></div>';
+ h+=discSel()+'<div class="row"><div><label>أجرة المصنعية</label><input type="number" inputmode="decimal" value="'+esc(J.lb)+'" oninput="J.lb=this.value"></div><div><label>المدفوع (فاضي = كامل)</label><input type="number" inputmode="decimal" value="'+esc(J.pd)+'" oninput="J.pd=this.value"></div></div>'+
+ pmSel()+'<div class="mu" style="margin-top:8px" id="tt">'+totTxt()+'</div><button class="btn" onclick="saveJob()">حفظ وخصم من المخزن</button></div>';
  var js=S.log.filter(function(j){return j.date==D});
  h+='<h2 style="font-size:16px;margin:6px 4px">شغل '+D+' ('+js.length+')</h2>';
  if(!js.length)h+='<div class="empty">لا يوجد شغل مسجل في هذا اليوم</div>';
  js.slice().reverse().forEach(function(j){var rem=j.total-j.paid;
   h+='<div class="card"><div class="it"><b>'+esc(j.type)+(j.cust?' — '+esc(j.cust):'')+'</b><b>'+fmt(j.total)+'</b></div><div class="mu">'+
   j.items.map(function(x){return esc(x.name)+' × '+x.q}).join('، ')+(j.labor?(j.items.length?' | ':'')+'مصنعية '+fmt(j.labor):'')+'</div>'+
-  (j.pays&&j.pays.length?'<div class="mu">تحصيل: '+j.pays.map(function(p){return esc(p.pm)+' '+fmt(p.amt)}).join(' + ')+'</div>':'')+(rem>0?'<div class="low">متبقي '+fmt(rem)+'</div>':'')+'<div class="acts">'+(rem>0?'<button class="btn s" onclick="payDebt(\''+j.id+'\')">تسديد</button>':'')+'<button class="btn s r" onclick="delJob(\''+j.id+'\')">حذف</button></div></div>'});
+  (j.disc?'<div class="mu">خصم على القطع: '+fmt(j.disc)+'</div>':'')+(j.pays&&j.pays.length?'<div class="mu">تحصيل: '+j.pays.map(function(p){return esc(p.pm)+' '+fmt(p.amt)}).join(' + ')+'</div>':'')+(rem>0?'<div class="low">متبقي '+fmt(rem)+'</div>':'')+'<div class="acts">'+(rem>0?'<button class="btn s" onclick="payDebt(\''+j.id+'\')">تسديد</button>':'')+'<button class="btn s r" onclick="delJob(\''+j.id+'\')">حذف</button></div></div>'});
  return h}
 function addCart(){var i=$('ps').value,q=parseFloat($('pq').value)||1;if(!i)return;var p=P(i),n=0;
  cart.forEach(function(c){if(c.id==i)n+=c.q});
@@ -206,9 +206,9 @@ function addCart(){var i=$('ps').value,q=parseFloat($('pq').value)||1;if(!i)retu
  cart.push({id:i,q:q});render()}
 function saveJob(){var lb=parseFloat(J.lb)||0;if(!cart.length&&!lb){msg('أضف قطعة أو مصنعية');return}
  var items=[],pt=0;cart.forEach(function(c){var p=P(c.id);p.qty-=c.q;pt+=p.price*c.q;items.push({id:c.id,name:p.name,q:c.q,price:p.price,cost:p.cost})});
- var tot=pt+lb;
- var pdv=J.pd===''?tot:(parseFloat(J.pd)||0),pmv=J.pm||PMS[0];S.log.push({id:uid(),by:(window.FA&&FA.currentUser?FA.currentUser.uid:''),date:D,cust:J.cu.trim(),type:J.ty,items:items,labor:lb,total:tot,paid:pdv,pm:pmv,pays:pdv>0?[{amt:pdv,pm:pmv,date:D}]:[]});
- cart=[];J.cu='';J.lb='';J.pd='';J.pm='';save();render()}
+ var dsc=discAmt(pt),tot=pt-dsc+lb;
+ var pdv=J.pd===''?tot:(parseFloat(J.pd)||0),pmv=J.pm||PMS[0];S.log.push({id:uid(),by:(window.FA&&FA.currentUser?FA.currentUser.uid:''),date:D,cust:J.cu.trim(),type:J.ty,items:items,labor:lb,total:tot,disc:dsc,paid:pdv,pm:pmv,pays:pdv>0?[{amt:pdv,pm:pmv,date:D}]:[]});
+ cart=[];J.cu='';J.lb='';J.pd='';J.pm='';J.dv='';save();render()}
 function delJob(i){ask('حذف الشغلانة وإرجاع القطع للمخزن؟',function(){var j=S.log.filter(function(x){return x.id==i})[0];
  j.items.forEach(function(x){var p=P(x.id);if(p)p.qty+=x.q});S.log=S.log.filter(function(x){return x.id!=i});save();render()})}
 function payDebt(i){var j=S.log.filter(function(x){return x.id==i})[0];
@@ -324,6 +324,11 @@ function rcvModal(){RPH=[];RPN=0;
   return true},'حفظ الاستلام');rpShow()}
 var PMS=['الدرج','فودافون كاش','انستا عزت','انستا البوب','انستا عبدالوهاب'],PMX='من عربون سابق',JT='job';
 function pmSelId(id){return '<label>طريقة الصرف (من أين دفعت)</label><select id="'+id+'">'+PMS.map(function(m){return '<option>'+m+'</option>'}).join('')+'</select>'}
+function cartTot(){var t=0;cart.forEach(function(c){var p=P(c.id);if(p)t+=p.price*c.q});return t}
+function discAmt(t){var d=parseFloat(J.dv)||0;return Math.max(0,Math.min(d,t))}
+function totTxt(){var t=cartTot(),d=discAmt(t);return 'إجمالي القطع: '+fmt(t)+(d?' — الخصم: '+fmt(d)+' — بعد الخصم: '+fmt(t-d):'')}
+function updTot(){var e=$('tt');if(e)e.textContent=totTxt()}
+function discSel(){return '<label>خصم على القطع (بالجنيه)</label><input type="number" inputmode="decimal" placeholder="0" value="'+esc(J.dv||'')+'" oninput="J.dv=this.value;updTot()">'}
 function pmSel(){return '<label>طريقة التحصيل (للمبلغ المدفوع)</label><select onchange="J.pm=this.value">'+PMS.concat([PMX]).map(function(m){return '<option'+(m==(J.pm||PMS[0])?' selected':'')+'>'+m+'</option>'}).join('')+'</select>'}
 function collects(){var L=[];S.log.forEach(function(j){if(j.pays&&j.pays.length)j.pays.forEach(function(p){L.push({d:p.date||j.date,pm:p.pm,a:+p.amt||0})});else if(+j.paid)L.push({d:j.date,pm:'غير محدد',a:+j.paid})});
  S.dep.forEach(function(x){if(x.st!='refunded')L.push({d:x.date,pm:x.pm,a:+x.amt||0})});return L}
@@ -385,7 +390,7 @@ function moreV(){
  var rn={day:'اليوم',week:'آخر 7 أيام',month:'الشهر',all:'الكل'};
  var h='<div class="chips">'+['day','week','month','all'].map(function(r){return '<button class="'+(r==R?'on':'')+'" onclick="R=\''+r+'\';render()">'+rn[r]+'</button>'}).join('')+'</div>';
  h+='<div class="grid"><div class="st hero"><small>صافي الربح</small><b>'+fmt(gross-exv)+' ج</b></div></div>';
- h+='<div class="card"><h2>الأرباح — '+rn[R]+'</h2><div class="bar"><span>إيراد الشغل ('+js.length+')</span><b>'+fmt(rev)+'</b></div><div class="bar"><span>تكلفة القطع المستخدمة</span><b>'+fmt(cost)+'</b></div><div class="bar"><span>مجمل الربح</span><b class="ok">'+fmt(gross)+'</b></div><div class="bar"><span>إجمالي المصروفات</span><b class="low">'+fmt(exv)+'</b></div><div class="bar"><span>المحصّل فعليًا</span><b>'+fmt(coll)+'</b></div><div class="bar"><span>متبقي عند العملاء</span><b style="color:var(--am)">'+fmt(rev-paid)+'</b></div></div>';
+ h+='<div class="card"><h2>الأرباح — '+rn[R]+'</h2><div class="bar"><span>إيراد الشغل ('+js.length+')</span><b>'+fmt(rev)+'</b></div><div class="bar"><span>خصومات ممنوحة (مخصومة من الإيراد)</span><b>'+fmt(sum(js,'disc'))+'</b></div><div class="bar"><span>تكلفة القطع المستخدمة</span><b>'+fmt(cost)+'</b></div><div class="bar"><span>مجمل الربح</span><b class="ok">'+fmt(gross)+'</b></div><div class="bar"><span>إجمالي المصروفات</span><b class="low">'+fmt(exv)+'</b></div><div class="bar"><span>المحصّل فعليًا</span><b>'+fmt(coll)+'</b></div><div class="bar"><span>متبقي عند العملاء</span><b style="color:var(--am)">'+fmt(rev-paid)+'</b></div></div>';
  h+=pmCard();
  h+='<div class="card"><h2>المصروفات حسب البند</h2>'+(Object.keys(by).length?Object.keys(by).map(function(k){return '<div class="bar"><span>'+esc(k)+'</span><b>'+fmt(by[k])+'</b></div>'}).join(''):'<div class="empty">لا يوجد</div>')+'</div>';
  h+='<div class="card"><h2>أكثر القطع استهلاكًا</h2>'+(top.length?top.map(function(k){return '<div class="bar"><span>'+esc(k)+'</span><b>'+tp[k]+'</b></div>'}).join(''):'<div class="empty">لا يوجد</div>')+'</div>';
