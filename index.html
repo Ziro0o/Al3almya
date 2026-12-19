@@ -107,21 +107,25 @@ var FA=null,FS=null,DB=null,UNS=[],SY={},GOT={},SNAP={},COLS=['parts','log','exp
 function isOwner(){return !DB||ROLE=='owner'}
 function toast(m){var e=document.createElement('div');e.textContent=m;e.style.cssText='position:fixed;bottom:100px;inset-inline:20px;background:#111;color:#fff;padding:12px;border-radius:12px;z-index:99;text-align:center';document.body.appendChild(e);setTimeout(function(){e.remove()},3000)}
 function save(){try{localStorage.setItem(DB?'scooterStockCache':'scooterStock',JSON.stringify(S))}catch(e){}push()}
-function q(f){Q=Q.then(f).catch(function(){setNet('err');toast('تعذر الحفظ: صلاحية غير كافية أو مشكلة اتصال')})}
+function q(f){try{var r=f();if(r&&r.catch)r.catch(function(){setNet('err');toast('تعذر الحفظ: صلاحية غير كافية أو بيانات غير صالحة')})}catch(e){setNet('err')}}
 function push(){if(!DB)return;COLS.forEach(function(c){if(!SNAP[c])return;var cur={},old=SY[c]||(SY[c]={});
  S[c].forEach(function(x){var j=JSON.stringify(x);cur[x.id]=1;if(old[x.id]!==j){old[x.id]=j;q(function(){return FS.collection(c).doc(x.id).set(x)})}});
  Object.keys(old).forEach(function(i){if(!(i in cur)){delete old[i];q(function(){return FS.collection(c).doc(i).delete()})}})})}
-function setNet(s){NET=s;var e=$('st');if(e){e.textContent=s=='on'?'● مباشر — '+(ROLE=='owner'?'مالك':'موظف'):s=='err'?'● غير متصل':s=='wait'?'● جاري الاتصال':'● محلي';e.className='net '+s}}
-function done(){if(COLS.every(function(k){return GOT[k]}))setNet('on');cart=cart.filter(function(x){return P(x.id)});
+var PEND={};
+function setNet(s){NET=s;var e=$('st');if(e){var off=!navigator.onLine,pend=COLS.some(function(k){return PEND[k]});
+ e.textContent=off?'● بدون إنترنت'+(pend?' — محفوظ على الجهاز':''):(s=='on'?(pend?'● جاري المزامنة':'● مباشر — '+(ROLE=='owner'?'مالك':'موظف')):s=='err'?'● غير متصل':s=='wait'?'● جاري الاتصال':'● محلي');
+ e.className='net '+((off||pend||s=='wait')?'wait':s)}}
+function done(){if(COLS.every(function(k){return GOT[k]}))setNet('on');else setNet(NET);cart=cart.filter(function(x){return P(x.id)});
  try{localStorage.setItem('scooterStockCache',JSON.stringify(S))}catch(e){}
  if(!document.querySelector('.ov')&&!/INPUT|SELECT|TEXTAREA/.test((document.activeElement||{}).tagName||''))render()}
 function listen(c){var ref=FS.collection(c);if(ROLE=='staff'&&(c=='log'||c=='exp'))ref=ref.where('by','==',FA.currentUser.uid);if(ROLE=='staff'&&c=='att')ref=ref.where('uid','==',FA.currentUser.uid);UNS.push(ref.onSnapshot({includeMetadataChanges:true},function(sn){
  var m={};S[c]=sn.docs.map(function(d){var x=d.data();m[d.id]=JSON.stringify(x);return x}).sort(function(a,b){return a.id<b.id?-1:1});SY[c]=m;SNAP[c]=true;
- if(!sn.metadata.fromCache)GOT[c]=true;done()},function(){S[c]=[];SY[c]={};SNAP[c]=true;GOT[c]=true;done()}))}
+ PEND[c]=sn.metadata.hasPendingWrites;if(!sn.metadata.fromCache)GOT[c]=true;done()},function(){S[c]=[];SY[c]={};SNAP[c]=true;GOT[c]=true;done()}))}
 async function start(user){
  if(!user){UNS.forEach(function(u){u()});UNS=[];DB=null;ROLE='';document.body.classList.remove('staff');STARTED=null;GOT={};SNAP={};SY={};try{localStorage.removeItem('scooterStockCache')}catch(e){}showLogin();return}
  if(STARTED==user.uid)return;STARTED=user.uid;UNS.forEach(function(u){u()});UNS=[];
- var d;try{d=await FS.doc('users/'+user.uid).get()}catch(e){d=null}
+ var d;try{d=await FS.doc('users/'+user.uid).get()}catch(e){try{d=await FS.doc('users/'+user.uid).get({source:'cache'})}catch(e2){d=null}}
+ if(!d&&!navigator.onLine){STARTED=null;LOGMSG='محتاج إنترنت لفتح الحساب أول مرة على الجهاز';showLogin();return}
  if(!d||!d.exists||['owner','staff'].indexOf(d.data().role)<0){LOGMSG='حسابك غير مفعّل. كلم المدير لتفعيله.';STARTED=null;FA.signOut();return}
  ROLE=d.data().role;DB=FS;LOGMSG='';hideLogin();setNet('wait');
  document.body.classList.toggle('staff',ROLE=='staff');if(ROLE=='staff'){T='jobs';D=today()}else T='home';
@@ -136,7 +140,8 @@ async function connect(){
  var e=$('st');if(e)e.onclick=function(){if(DB)ask('تسجيل الخروج؟',function(){FA.signOut()})};
  if(!window.firebase||!/^AIza/.test(FB_CFG.apiKey)){setNet('local');return}
  firebase.initializeApp(FB_CFG);FA=firebase.auth();FS=firebase.firestore();try{FS.settings({experimentalAutoDetectLongPolling:true})}catch(x){}
- try{await FS.enablePersistence({synchronizeTabs:true})}catch(x){}
+ try{await FS.enablePersistence({synchronizeTabs:true})}catch(x){toast('تحذير: المتصفح مش بيسمح بالحفظ بدون إنترنت')}
+ window.addEventListener('online',function(){setNet(NET)});window.addEventListener('offline',function(){setNet(NET)});
  FA.onAuthStateChanged(start)}
 function legBanner(){if(!DB||!COLS.every(function(c){return GOT[c]})||COLS.some(function(c){return S[c].length}))return '';
  try{var o=JSON.parse(localStorage.getItem('scooterStock')||'null');if(!o||!COLS.some(function(c){return (o[c]||[]).length}))return ''}catch(e){return ''}
@@ -400,36 +405,51 @@ var ATT_STUB=0,TMPLOC=null;
 function dOf(a){if(a.sts&&a.sts.toDate)return d2s(a.sts.toDate());return a.date}
 function attGet(e,d){var m=S.emp.filter(function(x){return x.id==e})[0],em=m&&m.email?m.email.toLowerCase():'';return S.att.filter(function(a){return dOf(a)==d&&(a.emp==e||(em&&a.em&&a.em.toLowerCase()==em))})[0]}
 function cfgGet(){return S.cfg.filter(function(x){return x.id=='main'})[0]}
-function startFor(em){var c=cfgGet()||{},e=(em||'').toLowerCase(),x=e?S.cfg.filter(function(y){return y.id!='main'&&y.em&&y.em.toLowerCase()==e})[0]:null;return {start:(x&&x.start)||c.start||'',grace:(x&&x.grace!=null)?+x.grace:(+c.grace||0)}}
+function startFor(em){var c=cfgGet()||{},e=(em||'').toLowerCase(),x=e?S.cfg.filter(function(y){return y.id!='main'&&y.em&&y.em.toLowerCase()==e})[0]:null;return {start:(x&&x.start)||c.start||'',end:(x&&x.end)||c.end||'',grace:(x&&x.grace!=null)?+x.grace:(+c.grace||0)}}
+function outDate(a){if(a.ots&&a.ots.toDate)return a.ots.toDate();if(a.ot){var d=dOf(a).split('-'),p=a.ot.split(':');return new Date(+d[0],+d[1]-1,+d[2],+p[0],+p[1])}return null}
+function hmD(t){return t?('0'+t.getHours()).slice(-2)+':'+('0'+t.getMinutes()).slice(-2):''}
+function dur(m){return Math.floor(m/60)+'س '+(m%60)+'د'}
+function outInfo(a){var o=outDate(a);if(!o||!a.sts||!a.sts.toDate)return null;var f=startFor(a.em),i=a.sts.toDate(),r={out:o,work:Math.max(0,Math.round((o-i)/60000)),early:0,over:0};
+ if(f.end){var p=f.end.split(':'),e=new Date(o.getFullYear(),o.getMonth(),o.getDate(),+p[0],+p[1]),m=Math.round((e-o)/60000);if(m>f.grace)r.early=m;else if(-m>f.grace)r.over=-m}
+ return r}
 function lateMin(a){if(!a||!a.sts||!a.sts.toDate)return null;var f=startFor(a.em);if(!f.start)return null;var t=a.sts.toDate(),p=f.start.split(':'),s=new Date(t.getFullYear(),t.getMonth(),t.getDate(),+p[0],+p[1]),m=Math.round((t-s)/60000);return m>f.grace?m:0}
 function hm(a){if(!a.sts||!a.sts.toDate)return '';var t=a.sts.toDate();return ('0'+t.getHours()).slice(-2)+':'+('0'+t.getMinutes()).slice(-2)}
 function distM(a,b,c,d){var R=6371000,r=Math.PI/180,x=(c-a)*r,y=(d-b)*r,k=Math.sin(x/2)*Math.sin(x/2)+Math.cos(a*r)*Math.cos(c*r)*Math.sin(y/2)*Math.sin(y/2);return 2*R*Math.atan2(Math.sqrt(k),Math.sqrt(1-k))}
 function attBtns(m){var c=attGet(m.id,D),h='<div class="acts" style="width:100%">';
- if(c&&c.sts){var l=lateMin(c);h+='<div class="mu" style="width:100%">وصل '+hm(c)+(l>0?' — <span class="low">متأخر '+l+' دقيقة</span>':l===0?' — في الميعاد':'')+(c.d!=null?' | على بعد '+c.d+' م':'')+'</div>'}
+ if(c&&c.sts){var l=lateMin(c),oi=outInfo(c);h+='<div class="mu" style="width:100%">وصل '+hm(c)+(l>0?' — <span class="low">متأخر '+l+' دقيقة</span>':l===0?' — في الميعاد':'')+(c.d!=null?' | على بعد '+c.d+' م':'')+(oi?'<br>انصرف '+hmD(oi.out)+' — مدة '+dur(oi.work)+(oi.early?' — <span class="low">انصراف مبكر '+oi.early+' د</span>':'')+(oi.over?' — إضافي '+oi.over+' د':''):(c.ots!==undefined?'<br>جاري تأكيد وقت الانصراف':'<br><button class="btn s o" onclick="outManual(\''+c.id+'\')">تسجيل انصراف يدوي</button>'))+'</div>'}
  Object.keys(ATT).forEach(function(k){var on=c&&c.st==k;h+='<button class="btn s'+(on?'':' o')+'" style="'+(on?'background:'+ATT[k][2]:'')+'" onclick="attSet(\''+m.id+'\',\''+k+'\')">'+ATT[k][0]+'</button>'});return h+'</div>'}
 function attSum(m){var em=m.email?m.email.toLowerCase():'',ym=D.slice(0,7),w0=addDays(D,-6),mine=function(a){return a.emp==m.id||(em&&a.em&&a.em.toLowerCase()==em)},
  mo=S.att.filter(function(a){return mine(a)&&dOf(a).slice(0,7)==ym}),wk=S.att.filter(function(a){return mine(a)&&dOf(a)>=w0&&dOf(a)<=D});
- var days=function(l){return sum(l,function(a){return ATT[a.st]?ATT[a.st][1]:0})},ab=function(l){return l.filter(function(a){return a.st=='a'}).length},lt=mo.map(function(a){return lateMin(a)}).filter(function(x){return x>0});
- var sc=S.cfg.filter(function(x){return x.id=='s_'+m.id})[0],t=(sc&&sc.start?'ميعاده '+sc.start+' | ':'')+'حضور الشهر '+days(mo)+' يوم | غياب '+ab(mo)+' | آخر 7 أيام: '+days(wk)+' يوم';
+ var days=function(l){return sum(l,function(a){return ATT[a.st]?ATT[a.st][1]:0})},ab=function(l){return l.filter(function(a){return a.st=='a'}).length},lt=mo.map(function(a){return lateMin(a)}).filter(function(x){return x>0}),oi=mo.map(function(a){return outInfo(a)}).filter(Boolean);
+ var sc=S.cfg.filter(function(x){return x.id=='s_'+m.id})[0],t=(sc&&sc.start?'ميعاده '+sc.start+(sc.end?' - '+sc.end:'')+' | ':'')+'حضور الشهر '+days(mo)+' يوم | غياب '+ab(mo)+' | آخر 7 أيام: '+days(wk)+' يوم';
  if(lt.length)t+=' | تأخير الشهر '+sum(lt,function(x){return x})+' دقيقة ('+lt.length+' يوم)';
+ if(oi.length){t+=' | ساعات الشغل '+dur(sum(oi,'work'));if(sum(oi,'early'))t+=' | انصراف مبكر '+sum(oi,'early')+' د';if(sum(oi,'over'))t+=' | إضافي '+sum(oi,'over')+' د'}
  if(m.type=='يومي')t+=' | مستحق آخر 7 أيام '+fmt(days(wk)*m.amt);return t}
 function empEmail(i){var m=S.emp.filter(function(x){return x.id==i})[0],sc=S.cfg.filter(function(x){return x.id=='s_'+i})[0]||{};
- modal('حضور '+esc(m.name),fld('f_e','إيميل حساب الدخول',m.email||'')+'<label>ميعاد حضوره</label><input id="f_st" type="time" value="'+esc(sc.start||'')+'">'+fld('f_g','فترة السماح بالدقايق (فاضي = الافتراضي)',sc.grace==null?'':sc.grace,1)+'<div class="mu" style="margin-top:6px">لو سبت الميعاد فاضي بيستخدم الميعاد الافتراضي من إعدادات الحضور.</div>',function(q){m.email=q('#f_e').value.trim().toLowerCase();schSet(i,m.email,q('#f_st').value,q('#f_g').value);save();render()})}
-function schSet(eid,em,start,grace){var id='s_'+eid,o=S.cfg.filter(function(x){return x.id==id})[0];
- if(!em&&!start&&String(grace)===''){S.cfg=S.cfg.filter(function(x){return x.id!=id});return}
- if(!o){o={id:id,eid:eid};S.cfg.push(o)}o.em=em;o.start=start;o.grace=(grace===''||grace==null)?null:+grace}
+ modal('حضور '+esc(m.name),fld('f_e','إيميل حساب الدخول',m.email||'')+'<div class="row"><div><label>ميعاد حضوره</label><input id="f_st" type="time" value="'+esc(sc.start||'')+'"></div><div><label>ميعاد انصرافه</label><input id="f_en" type="time" value="'+esc(sc.end||'')+'"></div></div>'+fld('f_g','فترة السماح بالدقايق (فاضي = الافتراضي)',sc.grace==null?'':sc.grace,1)+'<div class="mu" style="margin-top:6px">لو سبت الميعاد فاضي بيستخدم الافتراضي من إعدادات الحضور.</div>',function(q){m.email=q('#f_e').value.trim().toLowerCase();schSet(i,m.email,q('#f_st').value,q('#f_g').value,q('#f_en').value);save();render()})}
+function schSet(eid,em,start,grace,end){var id='s_'+eid,o=S.cfg.filter(function(x){return x.id==id})[0];
+ if(!em&&!start&&!end&&String(grace)===''){S.cfg=S.cfg.filter(function(x){return x.id!=id});return}
+ if(!o){o={id:id,eid:eid};S.cfg.push(o)}o.em=em;o.start=start;o.end=end||'';o.grace=(grace===''||grace==null)?null:+grace}
+function outManual(i){var a=S.att.filter(function(x){return x.id==i})[0];if(!a)return;modal('تسجيل انصراف يدوي','<label>وقت الانصراف</label><input id="f_o" type="time">',function(q){var v=q('#f_o').value;if(!v)return false;a.ot=v;save();render()})}
 function attCfg(){TMPLOC=null;var c=cfgGet()||{};
- modal('إعدادات الحضور','<label>ميعاد بداية الشغل الافتراضي (لأي موظف ماله ميعاد خاص)</label><input id="f_s" type="time" value="'+esc(c.start||'')+'">'+fld('f_g','فترة السماح (دقايق)',c.grace==null?10:c.grace,1)+fld('f_r','أقصى مسافة من الورشة (متر)',c.rad||150,1)+'<button class="btn s o" type="button" style="margin-top:10px" onclick="setLoc()">تحديد موقع الورشة من هنا</button><div class="mu" id="f_loc" style="margin-top:6px">'+(c.lat?'الموقع محفوظ ('+c.lat.toFixed(5)+', '+c.lng.toFixed(5)+')':'لم يُحدد موقع الورشة بعد')+'</div><div class="mu" style="margin-top:6px">التأخير بيتحسب لما الموظف يوصل بعد (الميعاد + السماح)، ويتعد من الميعاد نفسه.</div>',function(q){
-  var o=cfgGet();if(!o){o={id:'main'};S.cfg.push(o)}o.start=q('#f_s').value;o.grace=num(q,'#f_g');o.rad=num(q,'#f_r')||150;if(TMPLOC){o.lat=TMPLOC.lat;o.lng=TMPLOC.lng}save();render();toast('تم الحفظ')})}
+ modal('إعدادات الحضور','<div class="row"><div><label>بداية الشغل (افتراضي)</label><input id="f_s" type="time" value="'+esc(c.start||'')+'"></div><div><label>نهاية الشغل (افتراضي)</label><input id="f_en" type="time" value="'+esc(c.end||'')+'"></div></div>'+fld('f_g','فترة السماح (دقايق)',c.grace==null?10:c.grace,1)+fld('f_r','أقصى مسافة من الورشة (متر)',c.rad||150,1)+'<button class="btn s o" type="button" style="margin-top:10px" onclick="setLoc()">تحديد موقع الورشة من هنا</button><div class="mu" id="f_loc" style="margin-top:6px">'+(c.lat?'الموقع محفوظ ('+c.lat.toFixed(5)+', '+c.lng.toFixed(5)+')':'لم يُحدد موقع الورشة بعد')+'</div><div class="mu" style="margin-top:6px">التأخير بيتحسب لما الموظف يوصل بعد (الميعاد + السماح)، ويتعد من الميعاد نفسه.</div>',function(q){
+  var o=cfgGet();if(!o){o={id:'main'};S.cfg.push(o)}o.start=q('#f_s').value;o.end=q('#f_en').value;o.grace=num(q,'#f_g');o.rad=num(q,'#f_r')||150;if(TMPLOC){o.lat=TMPLOC.lat;o.lng=TMPLOC.lng}save();render();toast('تم الحفظ')})}
 function setLoc(){if(!navigator.geolocation){toast('الموبايل مش بيدعم تحديد الموقع');return}toast('جاري تحديد الموقع...');
  navigator.geolocation.getCurrentPosition(function(p){TMPLOC={lat:p.coords.latitude,lng:p.coords.longitude};var e=$('f_loc');if(e)e.textContent='تم التقاط الموقع (الدقة '+Math.round(p.coords.accuracy)+' متر). اضغط حفظ.'},function(){toast('تعذر تحديد الموقع. فعّل الموقع واسمح للمتصفح')},{enableHighAccuracy:true,timeout:20000,maximumAge:0})}
-function chkV(){var c=cfgGet(),u=window.FA&&FA.currentUser,mine=u?S.att.filter(function(a){return a.uid==u.uid}).sort(function(a,b){return dOf(a)<dOf(b)?1:-1}):[],td=mine.filter(function(a){return dOf(a)==today()})[0],h='<div class="card"><h2>تسجيل الحضور</h2>';
+function chkV(){var c=cfgGet(),u=window.FA&&FA.currentUser,mine=u?S.att.filter(function(a){return a.uid==u.uid}).sort(function(a,b){return dOf(a)<dOf(b)?1:-1}):[],td=mine.filter(function(a){return dOf(a)==today()})[0],h='<div class="card"><h2>الحضور والانصراف</h2>';
  if(!u)h+='<div class="empty">التسجيل الذاتي بيشتغل بعد تسجيل الدخول.</div>';
- else if(td){var l=lateMin(td);h+='<div class="ok" style="font-size:20px">سجّلت حضورك '+hm(td)+'</div><div class="mu">'+(l>0?'متأخر '+l+' دقيقة':l===0?'في الميعاد':'')+'</div>'}
  else if(!c||!c.lat||!startFor(u.email).start)h+='<div class="empty">المالك لسه ماضبطش ميعاد وموقع الورشة.</div>';
- else h+='<div class="mu">ميعاد حضورك '+startFor(u.email).start+' (سماح '+startFor(u.email).grace+' دقيقة).<br>لازم تكون في الورشة وتفعّل الموقع. وقت الحضور بيتسجل تلقائيًا.</div><button class="btn" onclick="chkIn()">سجّل حضوري الآن</button>';
- return h+'</div><div class="card"><h2>آخر تسجيلاتي</h2>'+(mine.length?mine.slice(0,10).map(function(a){var l=lateMin(a);return '<div class="bar"><span>'+dOf(a)+' — '+hm(a)+'</span><b class="'+(l>0?'low':'ok')+'">'+(l==null?'':l>0?'متأخر '+l+' د':'في الميعاد')+'</b></div>'}).join(''):'<div class="empty">لا يوجد</div>')+'</div>'}
-function chkIn(){var c=cfgGet(),u=window.FA&&FA.currentUser;
+ else{var f=startFor(u.email);h+='<div class="mu">ميعادك '+f.start+(f.end?' إلى '+f.end:'')+' (سماح '+f.grace+' دقيقة)</div>';
+  if(!td)h+='<div class="mu" style="margin:6px 0">لازم تكون في الورشة وتفعّل الموقع.</div><button class="btn" onclick="chkIn()">سجّل حضوري الآن</button>';
+  else{var l=lateMin(td),oi=outInfo(td);h+='<div class="ok" style="font-size:19px;margin-top:8px">حضور '+hm(td)+'</div><div class="mu">'+(l>0?'متأخر '+l+' دقيقة':l===0?'في الميعاد':'')+'</div>';
+   if(oi)h+='<div class="ok" style="font-size:19px;margin-top:8px">انصراف '+hmD(oi.out)+'</div><div class="mu">مدة الشغل '+dur(oi.work)+(oi.early?' — انصراف مبكر '+oi.early+' دقيقة':'')+(oi.over?' — وقت إضافي '+oi.over+' دقيقة':'')+'</div>';
+   else if(td.ots!==undefined||td.ot)h+='<div class="ok" style="margin-top:8px">تم تسجيل الانصراف</div>';
+   else h+='<button class="btn" style="margin-top:10px" onclick="chkOut()">سجّل انصرافي الآن</button>'}}
+ return h+'</div><div class="card"><h2>آخر تسجيلاتي</h2>'+(mine.length?mine.slice(0,10).map(function(a){var l=lateMin(a),oi=outInfo(a);return '<div class="bar"><span>'+dOf(a)+' — '+hm(a)+(oi?' ← '+hmD(oi.out):'')+'</span><b class="'+(l>0?'low':'ok')+'">'+(l==null?'':l>0?'متأخر '+l+' د':'في الميعاد')+'</b></div>'}).join(''):'<div class="empty">لا يوجد</div>')+'</div>'}
+function chkIn(){needOnline(chkIn0)}
+function needOnline(cb){toast('بنتأكد من الاتصال...');
+ Promise.race([FS.doc('cfg/main').get({source:'server'}).then(function(){return true},function(){return false}),new Promise(function(r){setTimeout(function(){r(false)},7000)})]).then(function(ok){if(ok)cb();else toast('محتاج إنترنت شغال عشان وقت الحضور والانصراف يتسجل صح')})}
+function chkIn0(){var c=cfgGet(),u=window.FA&&FA.currentUser;
  if(!u||!c||!c.lat||!startFor(u.email).start){toast('المالك لسه ماضبطش ميعاد وموقع الورشة');return}
  var id=u.uid+'_'+today();if(S.att.some(function(a){return a.id==id})){toast('سجّلت حضورك النهاردة');return}
  if(!navigator.geolocation){toast('الموبايل مش بيدعم تحديد الموقع');return}
@@ -439,6 +459,15 @@ function chkIn(){var c=cfgGet(),u=window.FA&&FA.currentUser;
   if(pos.coords.accuracy>300){toast('إشارة الموقع ضعيفة. اتحرك لمكان مفتوح وجرّب تاني');return}
   if(d>rad){toast('انت بعيد عن الورشة بحوالي '+d+' متر');return}
   FS.collection('att').doc(id).set({id:id,uid:u.uid,em:u.email,date:today(),st:'p',self:true,d:d,acc:Math.round(pos.coords.accuracy),sts:firebase.firestore.FieldValue.serverTimestamp()}).then(function(){toast('تم تسجيل حضورك')}).catch(function(){toast('تعذر التسجيل. تأكد من الإنترنت')})
+ },function(){toast('تعذر تحديد الموقع. فعّل الموقع واسمح للمتصفح')},{enableHighAccuracy:true,timeout:20000,maximumAge:0})}
+function chkOut(){needOnline(chkOut0)}
+function chkOut0(){var c=cfgGet(),u=window.FA&&FA.currentUser;if(!u||!c||!c.lat)return;
+ var id=u.uid+'_'+today();if(!S.att.some(function(a){return a.id==id})){toast('سجّل حضورك الأول');return}
+ if(!navigator.geolocation){toast('الموبايل مش بيدعم تحديد الموقع');return}toast('جاري تحديد موقعك...');
+ navigator.geolocation.getCurrentPosition(function(pos){var d=Math.round(distM(pos.coords.latitude,pos.coords.longitude,c.lat,c.lng)),rad=+c.rad||150;
+  if(pos.coords.accuracy>300){toast('إشارة الموقع ضعيفة. اتحرك لمكان مفتوح وجرّب تاني');return}
+  if(d>rad){toast('انت بعيد عن الورشة بحوالي '+d+' متر');return}
+  FS.collection('att').doc(id).update({ots:firebase.firestore.FieldValue.serverTimestamp(),od:d,oacc:Math.round(pos.coords.accuracy)}).then(function(){toast('تم تسجيل انصرافك')}).catch(function(){toast('تعذر التسجيل. تأكد من الإنترنت')})
  },function(){toast('تعذر تحديد الموقع. فعّل الموقع واسمح للمتصفح')},{enableHighAccuracy:true,timeout:20000,maximumAge:0})}
 function staffExpV(){var ex=S.exp.filter(function(e){return e.date==D});
  return '<div class="card"><h2>مصروف جديد</h2><label>البند</label><select id="ec">'+CATS.filter(function(c){return c!='مرتبات'}).map(function(c){return '<option>'+c+'</option>'}).join('')+'</select><div class="row"><div><label>المبلغ</label><input id="ea" type="number" inputmode="decimal"></div><div><label>ملاحظة</label><input id="en"></div></div>'+pmSelId('epm')+'<button class="btn" onclick="addExp()">حفظ المصروف</button></div>'+
