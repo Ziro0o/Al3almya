@@ -259,14 +259,14 @@ function partModal(i){
   var n=q('#f_n').value.trim();if(!n)return false;
   var o={name:n,cat:q('#f_c').value.trim(),unit:q('#f_u').value.trim()||'قطعة',qty:num(q,'#f_q'),min:num(q,'#f_m'),cost:num(q,'#f_p'),price:num(q,'#f_s')};
   if(i)Object.assign(P(i),o);else{o.id=uid();S.parts.push(o)}save();render()})}
-function restock(i){var p=P(i),on=!!capOpen();modal('توريد: '+esc(p.name),fld('f_a','الكمية الموردة','',1)+(on?'<label style="display:flex;gap:8px;align-items:center;margin-top:10px;color:inherit"><input type="checkbox" id="f_c" checked style="width:auto"> اخصم ثمن الشراء ('+fmt(p.cost)+' للقطعة) من بنك رأس المال</label>':''),function(q){var a=num(q,'#f_a');if(!a)return false;p.qty+=a;if(on&&q('#f_c')&&q('#f_c').checked&&p.cost)S.cap.push({id:uid(),ts:Date.now(),date:today(),type:'buy',amt:r2(a*p.cost),note:'توريد '+p.name+' × '+a});save();render()})}
+function restock(i){var p=P(i);modal('توريد: '+esc(p.name),fld('f_a','الكمية الموردة','',1)+'<label>طريقة الدفع (بتتخصم من رأس المال)</label><select id="f_pm"><option value="">بدون تسجيل دفع</option>'+PMS.map(function(m){return '<option>'+m+'</option>'}).join('')+'</select><div class="mu" style="margin-top:6px">المبلغ = الكمية × سعر الشراء ('+fmt(p.cost)+'). بيتسجل في المصاريف كـ "شراء بضاعة".</div>',function(q){var a=num(q,'#f_a');if(!a)return false;p.qty+=a;var pm=q('#f_pm').value;if(pm&&p.cost)S.exp.push({id:uid(),date:today(),cat:PUR,pm:pm,amt:r2(a*p.cost),note:'توريد '+p.name+' × '+a});save();render()})}
 function delPart(i){ask('حذف الصنف؟',function(){S.parts=S.parts.filter(function(p){return p.id!=i});save();render()})}
 
 /* ---------- المصاريف والمرتبات ---------- */
 function expV(){
  var ex=S.exp.filter(function(e){return e.date==D});
- var h='<div class="card"><h2>مصروف جديد</h2><label>البند</label><select id="ec">'+CATS.map(function(c){return '<option>'+c+'</option>'}).join('')+'</select>'+
- '<div class="row"><div><label>المبلغ</label><input id="ea" type="number" inputmode="decimal"></div><div><label>ملاحظة</label><input id="en"></div></div>'+pmSelId('epm')+'<button class="btn" onclick="addExp()">حفظ المصروف</button></div>';
+ var h='<div class="card"><h2>مصروف جديد</h2><label>البند</label><select id="ec" onchange="ecHint()">'+EXPC.map(function(c){return '<option>'+c+'</option>'}).join('')+'</select>'+
+ '<div class="row"><div><label>المبلغ</label><input id="ea" type="number" inputmode="decimal"></div><div><label>ملاحظة</label><input id="en"></div></div>'+pmSelId('epm')+'<div class="mu" id="ecn" style="margin-top:6px"></div><button class="btn" onclick="addExp()">حفظ المصروف</button></div>';
  h+='<div class="card"><h2>مصروفات '+D+' — '+fmt(sum(ex,'amt'))+'</h2>'+(ex.length?ex.map(function(e){return '<div class="bar"><span>'+esc(e.cat)+(e.pm?' ['+esc(e.pm)+']':'')+(e.note?' — '+esc(e.note):'')+'</span><span>'+fmt(e.amt)+' <button class="btn s r" onclick="delExp(\''+e.id+'\')">✕</button></span></div>'}).join(''):'<div class="empty">لا يوجد</div>')+'</div>';
  var ym=D.slice(0,7);
  if(isOwner())h+='<div class="card"><div class="it"><h2>الموظفين</h2><div><button class="btn s o" onclick="attCfg()">إعدادات الحضور</button> <button class="btn s" onclick="empModal()">+ موظف</button></div></div>'+(S.emp.length?S.emp.map(function(m){
@@ -400,16 +400,17 @@ function jobCost(j){return sum(j.items,function(x){return x.cost*x.q})}
 function capInfo(){var o=capOpen(),rec=0,by={open:0,dep:0,wd:0,buy:0,dist:0};
  if(o)S.log.forEach(function(j){if(j.date>=o.date)rec+=jobCost(j)});
  S.cap.forEach(function(x){by[x.type]=(by[x.type]||0)+(+x.amt||0)});
+ if(o)by.buy+=sum(S.exp.filter(function(e){return e.cat==PUR&&e.date>=o.date}),'amt');
  return {o:o,rec:rec,by:by,bal:by.open+rec+by.dist+by.dep-by.wd-by.buy,stock:sum(S.parts,function(p){return p.qty*p.cost})}}
 function perInfo(){var ld=S.dist.slice().sort(function(a,b){return a.to<b.to?-1:1}).pop(),o=capOpen(),from=ld?addDays(ld.to,1):(o?o.date:today()),to=D,
- js=S.log.filter(function(j){return j.date>=from&&j.date<=to}),ex=S.exp.filter(function(e){return e.date>=from&&e.date<=to}),
+ js=S.log.filter(function(j){return j.date>=from&&j.date<=to}),ex=S.exp.filter(function(e){return e.date>=from&&e.date<=to&&e.cat!=PUR}),
  rev=sum(js,'total'),cost=sum(js,jobCost),exv=sum(ex,'amt');
  return {from:from,to:to,rev:rev,cost:cost,exv:exv,net:rev-cost-exv,n:js.length,ok:from<=to}}
 function moreTab(){return '<div class="chips">'+[['rep','التقارير'],['cap','رأس المال والأرباح']].map(function(x){return '<button class="'+(x[0]==MT?'on':'')+'" onclick="MT=\''+x[0]+'\';render()">'+x[1]+'</button>'}).join('')+'</div>'+(MT=='cap'?capV():moreV())}
 function capV(){var c=capInfo(),pr=perInfo(),b=c.by,h='';
  if(!c.o)h+='<div class="card"><h2>ابدأ بنك رأس المال</h2><div class="mu">اكتب رصيد رأس المال النقدي الحالي (من غير قيمة المخزن) وتاريخ البداية. من التاريخ ده بتتحسب تكلفة القطع المباعة وبتتحول للبنك.</div><button class="btn" onclick="capOpenModal()">تسجيل الرصيد الافتتاحي</button></div>';
  h+='<div class="grid"><div class="st hero"><small>بنك رأس المال (نقدي)</small><b>'+fmt(c.bal)+' ج</b></div><div class="st"><small>المخزن (بسعر الشراء)</small><b>'+fmt(c.stock)+'</b></div><div class="st"><small>إجمالي رأس المال</small><b>'+fmt(c.bal+c.stock)+'</b></div></div>';
- var rows=[['رصيد افتتاحي'+(c.o?' ('+c.o.date+')':''),b.open,1],['تكلفة قطع مباعة (ترحيل تلقائي)',c.rec,1],['نصيب رأس المال من الأرباح',b.dist,1],['إيداعات',b.dep,1],['سحوبات',b.wd,-1],['توريد بضاعة من رأس المال',b.buy,-1]];
+ var rows=[['رصيد افتتاحي'+(c.o?' ('+c.o.date+')':''),b.open,1],['تكلفة قطع مباعة (ترحيل تلقائي)',c.rec,1],['نصيب رأس المال من الأرباح',b.dist,1],['إيداعات',b.dep,1],['سحوبات',b.wd,-1],['شراء / توريد بضاعة من رأس المال',b.buy,-1]];
  h+='<div class="card"><h2>حركة بنك رأس المال</h2>'+rows.map(function(r){return '<div class="bar"><span>'+r[0]+'</span><b class="'+(r[2]>0?'ok':'low')+'">'+(r[2]>0?'+':'−')+fmt(r[1])+'</b></div>'}).join('')+'<div class="row" style="margin-top:8px"><button class="btn s o" onclick="capMove(\'dep\')">+ إيداع</button><button class="btn s o" onclick="capMove(\'wd\')">− سحب</button></div></div>';
  h+='<div class="card"><h2>أرباح الفترة الحالية</h2><div class="mu">من '+pr.from+' إلى '+pr.to+' (اختار آخر يوم في الأسبوع من التاريخ فوق)</div>'+(pr.ok?'<div class="bar"><span>إيراد الشغل ('+pr.n+')</span><b>'+fmt(pr.rev)+'</b></div><div class="bar"><span>− تكلفة القطع (راجعة لرأس المال)</span><b>'+fmt(pr.cost)+'</b></div><div class="bar"><span>− المصروفات</span><b>'+fmt(pr.exv)+'</b></div><div class="bar"><b>صافي الربح للتوزيع</b><b class="'+(pr.net<0?'low':'ok')+'">'+fmt(pr.net)+'</b></div><div class="mu">'+CAPP+'% رأس المال • '+PP+'% لكل شريك</div><button class="btn" onclick="distModal()">توزيع الأرباح</button>':'<div class="empty">اختار تاريخ نهاية بعد بداية الفترة</div>')+'</div>';
  h+='<div class="card"><h2>أرصدة الشركاء</h2>'+PART.map(function(x){var a=sum(S.dist,x[0]),pd=sum(S.pw.filter(function(w){return w.p==x[0]}),'amt');return '<div class="bar"><div><b>'+x[1]+'</b><div class="mu">مستحق '+fmt(a)+' | مصروف '+fmt(pd)+'</div></div><div><b>'+fmt(a-pd)+'</b> <button class="btn s" onclick="payPartner(\''+x[0]+'\')">صرف</button></div></div>'}).join('')+'</div>';
@@ -503,8 +504,10 @@ function chkOut0(){var c=cfgGet(),u=window.FA&&FA.currentUser;if(!u||!c||!c.lat)
   if(d>rad){toast('انت بعيد عن الورشة بحوالي '+d+' متر');return}
   FS.collection('att').doc(id).update({ots:firebase.firestore.FieldValue.serverTimestamp(),od:d,oacc:Math.round(pos.coords.accuracy)}).then(function(){toast('تم تسجيل انصرافك')}).catch(function(){toast('تعذر التسجيل. تأكد من الإنترنت')})
  },function(){toast('تعذر تحديد الموقع. فعّل الموقع واسمح للمتصفح')},{enableHighAccuracy:true,timeout:20000,maximumAge:0})}
+var PUR='شراء بضاعة',EXPC=CATS.filter(function(c){return c!='إيجار'}).concat([PUR]);
+function ecHint(){var e=$('ec'),n=$('ecn');if(e&&n)n.textContent=e.value==PUR?'شراء بضاعة: بيتخصم من بنك رأس المال ومن الحساب المحدد فوق، ومش بيتحسب مصروف على الربح. لإضافة الكمية للمخزن استخدم زر توريد في المخزن.':''}
 function staffExpV(){var ex=S.exp.filter(function(e){return e.date==D});
- return '<div class="card"><h2>مصروف جديد</h2><label>البند</label><select id="ec">'+CATS.filter(function(c){return c!='مرتبات'}).map(function(c){return '<option>'+c+'</option>'}).join('')+'</select><div class="row"><div><label>المبلغ</label><input id="ea" type="number" inputmode="decimal"></div><div><label>ملاحظة</label><input id="en"></div></div>'+pmSelId('epm')+'<button class="btn" onclick="addExp()">حفظ المصروف</button></div>'+
+ return '<div class="card"><h2>مصروف جديد</h2><label>البند</label><select id="ec" onchange="ecHint()">'+EXPC.filter(function(c){return c!='مرتبات'}).map(function(c){return '<option>'+c+'</option>'}).join('')+'</select><div class="row"><div><label>المبلغ</label><input id="ea" type="number" inputmode="decimal"></div><div><label>ملاحظة</label><input id="en"></div></div>'+pmSelId('epm')+'<div class="mu" id="ecn" style="margin-top:6px"></div><button class="btn" onclick="addExp()">حفظ المصروف</button></div>'+
  '<div class="card"><h2>مصروفاتي اليوم — '+fmt(sum(ex,'amt'))+'</h2>'+(ex.length?ex.map(function(e){return '<div class="bar"><span>'+esc(e.cat)+(e.pm?' ['+esc(e.pm)+']':'')+(e.note?' — '+esc(e.note):'')+'</span><b>'+fmt(e.amt)+'</b></div>'}).join(''):'<div class="empty">لا يوجد</div>')+'</div>'}
 function addExp(){var a=parseFloat($('ea').value);if(!a)return;S.exp.push({id:uid(),by:(window.FA&&FA.currentUser?FA.currentUser.uid:''),date:D,cat:$('ec').value,pm:$('epm').value,amt:a,note:$('en').value.trim()});save();render()}
 function delExp(i){S.exp=S.exp.filter(function(e){return e.id!=i});save();render()}
@@ -524,7 +527,7 @@ function delFix(i){S.fixed=S.fixed.filter(function(x){return x.id!=i});save();re
 /* ---------- التقارير ---------- */
 function inR(d){return R=='day'?d==D:R=='week'?(d>=addDays(D,-6)&&d<=D):R=='month'?d.slice(0,7)==D.slice(0,7):true}
 function moreV(){
- var js=S.log.filter(function(j){return inR(j.date)}),ex=S.exp.filter(function(e){return inR(e.date)});
+ var js=S.log.filter(function(j){return inR(j.date)}),ex=S.exp.filter(function(e){return inR(e.date)&&e.cat!=PUR}),pur=sum(S.exp.filter(function(e){return inR(e.date)&&e.cat==PUR}),'amt');
  var rev=sum(js,'total'),paid=sum(js,'paid'),coll=sum(collects().filter(function(c){return inR(c.d)&&c.pm!=PMX}),'a'),cost=sum(js,function(j){return sum(j.items,function(x){return x.cost*x.q})}),exv=sum(ex,'amt'),gross=rev-cost;
  var by={};ex.forEach(function(e){by[e.cat]=(by[e.cat]||0)+e.amt});
  var tp={};js.forEach(function(j){j.items.forEach(function(x){tp[x.name]=(tp[x.name]||0)+x.q})});
@@ -532,7 +535,7 @@ function moreV(){
  var rn={day:'اليوم',week:'آخر 7 أيام',month:'الشهر',all:'الكل'};
  var h='<div class="chips">'+['day','week','month','all'].map(function(r){return '<button class="'+(r==R?'on':'')+'" onclick="R=\''+r+'\';render()">'+rn[r]+'</button>'}).join('')+'</div>';
  h+='<div class="grid"><div class="st hero"><small>صافي الربح</small><b>'+fmt(gross-exv)+' ج</b></div></div>';
- h+='<div class="card"><h2>الأرباح — '+rn[R]+'</h2><div class="bar"><span>إيراد الشغل ('+js.length+')</span><b>'+fmt(rev)+'</b></div><div class="bar"><span>خصومات ممنوحة (مخصومة من الإيراد)</span><b>'+fmt(sum(js,'disc'))+'</b></div><div class="bar"><span>تكلفة القطع المستخدمة</span><b>'+fmt(cost)+'</b></div><div class="bar"><span>مجمل الربح</span><b class="ok">'+fmt(gross)+'</b></div><div class="bar"><span>إجمالي المصروفات</span><b class="low">'+fmt(exv)+'</b></div><div class="bar"><span>المحصّل فعليًا</span><b>'+fmt(coll)+'</b></div><div class="bar"><span>متبقي عند العملاء</span><b style="color:var(--am)">'+fmt(rev-paid)+'</b></div></div>';
+ h+='<div class="card"><h2>الأرباح — '+rn[R]+'</h2><div class="bar"><span>إيراد الشغل ('+js.length+')</span><b>'+fmt(rev)+'</b></div><div class="bar"><span>خصومات ممنوحة (مخصومة من الإيراد)</span><b>'+fmt(sum(js,'disc'))+'</b></div><div class="bar"><span>تكلفة القطع المستخدمة</span><b>'+fmt(cost)+'</b></div><div class="bar"><span>مجمل الربح</span><b class="ok">'+fmt(gross)+'</b></div><div class="bar"><span>إجمالي المصروفات</span><b class="low">'+fmt(exv)+'</b></div>'+(pur?'<div class="bar"><span>شراء بضاعة (من رأس المال، مش مصروف)</span><b>'+fmt(pur)+'</b></div>':'')+'<div class="bar"><span>المحصّل فعليًا</span><b>'+fmt(coll)+'</b></div><div class="bar"><span>متبقي عند العملاء</span><b style="color:var(--am)">'+fmt(rev-paid)+'</b></div></div>';
  h+=pmCard();
  h+='<div class="card"><h2>المصروفات حسب البند</h2>'+(Object.keys(by).length?Object.keys(by).map(function(k){return '<div class="bar"><span>'+esc(k)+'</span><b>'+fmt(by[k])+'</b></div>'}).join(''):'<div class="empty">لا يوجد</div>')+'</div>';
  h+='<div class="card"><h2>أكثر القطع استهلاكًا</h2>'+(top.length?top.map(function(k){return '<div class="bar"><span>'+esc(k)+'</span><b>'+tp[k]+'</b></div>'}).join(''):'<div class="empty">لا يوجد</div>')+'</div>';
