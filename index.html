@@ -259,7 +259,7 @@ function partModal(i){
   var n=q('#f_n').value.trim();if(!n)return false;
   var o={name:n,cat:q('#f_c').value.trim(),unit:q('#f_u').value.trim()||'قطعة',qty:num(q,'#f_q'),min:num(q,'#f_m'),cost:num(q,'#f_p'),price:num(q,'#f_s')};
   if(i)Object.assign(P(i),o);else{o.id=uid();S.parts.push(o)}save();render()})}
-function restock(i){var p=P(i);modal('توريد: '+esc(p.name),fld('f_a','الكمية الموردة','',1)+'<label>طريقة الدفع (بتتخصم من رأس المال)</label><select id="f_pm"><option value="">بدون تسجيل دفع</option>'+PMS.map(function(m){return '<option>'+m+'</option>'}).join('')+'</select><div class="mu" style="margin-top:6px">المبلغ = الكمية × سعر الشراء ('+fmt(p.cost)+'). بيتسجل في المصاريف كـ "شراء بضاعة".</div>',function(q){var a=num(q,'#f_a');if(!a)return false;p.qty+=a;var pm=q('#f_pm').value;if(pm&&p.cost)S.exp.push({id:uid(),date:today(),cat:PUR,pm:pm,amt:r2(a*p.cost),note:'توريد '+p.name+' × '+a});save();render()})}
+function restock(i){var p=P(i);modal('توريد: '+esc(p.name),fld('f_a','الكمية الموردة','',1)+'<label>طريقة الدفع (بتتخصم من رأس المال)</label><select id="f_pm"><option value="">بدون تسجيل دفع</option>'+PMW.map(function(m){return '<option>'+m+'</option>'}).join('')+'</select><div class="mu" style="margin-top:6px">المبلغ = الكمية × سعر الشراء ('+fmt(p.cost)+'). بيتسجل في المصاريف كـ "شراء بضاعة".</div>',function(q){var a=num(q,'#f_a');if(!a)return false;p.qty+=a;var pm=q('#f_pm').value;if(pm&&p.cost)S.exp.push({id:uid(),date:today(),cat:PUR,pm:pm,amt:r2(a*p.cost),note:'توريد '+p.name+' × '+a});save();render()})}
 function delPart(i){ask('حذف الصنف؟',function(){S.parts=S.parts.filter(function(p){return p.id!=i});save();render()})}
 
 /* ---------- المصاريف والمرتبات ---------- */
@@ -327,8 +327,8 @@ function rcvModal(){RPH=[];RPN=0;
    if(a.length){if(DB)q(function(){return FS.collection('rcvp').doc(id).set({id:id,by:u,imgs:a})});else r.imgs=a}
    S.rcv.push(r);save();render();toast('تم حفظ الاستلام')});
   return true},'حفظ الاستلام');rpShow()}
-var PMS=['الدرج','فودافون كاش','انستا عزت','انستا البوب','انستا عبدالوهاب'],PMX='من عربون سابق',JT='job';
-function pmSelId(id){return '<label>طريقة الصرف (من أين دفعت)</label><select id="'+id+'">'+PMS.map(function(m){return '<option>'+m+'</option>'}).join('')+'</select>'}
+var PMS=['الدرج','فودافون كاش','انستا عزت','انستا البوب','انستا عبدالوهاب'],PMX='من عربون سابق',JT='job',PMW=PMS.concat(['الإيجار']);
+function pmSelId(id){return '<label>طريقة الصرف (من أين دفعت)</label><select id="'+id+'">'+PMW.map(function(m){return '<option>'+m+'</option>'}).join('')+'</select>'}
 function cartTot(){var t=0;cart.forEach(function(c){var p=P(c.id);if(p)t+=p.price*c.q});return t}
 function discAmt(t){var d=parseFloat(J.dv)||0;return Math.max(0,Math.min(d,t))}
 function totTxt(){var t=cartTot(),d=discAmt(t);return 'إجمالي القطع: '+fmt(t)+(d?' — الخصم: '+fmt(d)+' — بعد الخصم: '+fmt(t-d):'')}
@@ -343,17 +343,20 @@ function psPick(i){var p=P(i);if(!p)return;PSEL=i;$('psq').value=p.name;$('psr')
 function pmSel(){return '<label>طريقة التحصيل (للمبلغ المدفوع)</label><select onchange="J.pm=this.value">'+PMS.concat([PMX]).map(function(m){return '<option'+(m==(J.pm||PMS[0])?' selected':'')+'>'+m+'</option>'}).join('')+'</select>'}
 function collects(){var L=[];S.log.forEach(function(j){if(j.pays&&j.pays.length)j.pays.forEach(function(p){L.push({d:p.date||j.date,pm:p.pm,a:+p.amt||0})});else if(+j.paid)L.push({d:j.date,pm:'غير محدد',a:+j.paid})});
  S.dep.forEach(function(x){if(x.st!='refunded')L.push({d:x.date,pm:x.pm,a:+x.amt||0})});return L}
-function pmCard(){var ci={},ex={},ti={},to={},all=collects().filter(function(c){return inR(c.d)}),exs=S.exp.filter(function(e){return inR(e.date)}).concat(S.pw.filter(function(w){return inR(w.date)})),trs=S.trf.filter(function(t){return inR(t.date)}).sort(function(a,b){return (b.ts||0)-(a.ts||0)});
+function pmCard(){var ci={},ex={},ti={},to={},bal={},all=collects().filter(function(c){return inR(c.d)}),exs=S.exp.filter(function(e){return inR(e.date)}).concat(S.pw.filter(function(w){return inR(w.date)})),trs=S.trf.filter(function(t){return inR(t.date)}).sort(function(a,b){return (b.ts||0)-(a.ts||0)});
  all.forEach(function(c){if(c.pm!=PMX)ci[c.pm]=(ci[c.pm]||0)+c.a});
  exs.forEach(function(e){var k=e.pm||'غير محدد';ex[k]=(ex[k]||0)+(+e.amt||0)});
  trs.forEach(function(t){to[t.from]=(to[t.from]||0)+(+t.amt||0);ti[t.to]=(ti[t.to]||0)+(+t.amt||0)});
- var keys=Object.keys(ci).concat(Object.keys(ex),Object.keys(ti),Object.keys(to)),extra=keys.filter(function(k,i,a){return PMS.indexOf(k)<0&&a.indexOf(k)==i}),tc=0,te=0,
- rows=PMS.concat(extra).filter(function(k){return ci[k]||ex[k]||ti[k]||to[k]}).map(function(k){var a=(ci[k]||0)+(ti[k]||0),b=(ex[k]||0)+(to[k]||0);tc+=ci[k]||0;te+=ex[k]||0;
-  return '<div class="bar" style="flex-wrap:wrap"><span>'+esc(k)+'</span><span class="mu">+'+fmt(a)+' / −'+fmt(b)+'</span><b class="'+(a-b<0?'low':'ok')+'">'+fmt(a-b)+'</b>'+((ti[k]||to[k])?'<div class="mu" style="width:100%">منها تحويلات: دخل '+fmt(ti[k]||0)+' / خرج '+fmt(to[k]||0)+'</div>':'')+'</div>'}).join('');
+ collects().forEach(function(c){if(c.pm!=PMX)bal[c.pm]=(bal[c.pm]||0)+c.a});
+ S.exp.concat(S.pw).forEach(function(e){var k=e.pm||'غير محدد';bal[k]=(bal[k]||0)-(+e.amt||0)});
+ S.trf.forEach(function(t){bal[t.from]=(bal[t.from]||0)-(+t.amt||0);bal[t.to]=(bal[t.to]||0)+(+t.amt||0)});
+ var keys=Object.keys(ci).concat(Object.keys(ex),Object.keys(ti),Object.keys(to),Object.keys(bal)),extra=keys.filter(function(k,i,a){return PMW.indexOf(k)<0&&a.indexOf(k)==i}),tc=0,te=0,
+ rows=PMW.concat(extra).filter(function(k){return ci[k]||ex[k]||ti[k]||to[k]||bal[k]}).map(function(k){var a=(ci[k]||0)+(ti[k]||0),b=(ex[k]||0)+(to[k]||0);tc+=ci[k]||0;te+=ex[k]||0;
+  return '<div class="bar" style="flex-wrap:wrap"><span>'+esc(k)+'</span><span class="mu">+'+fmt(a)+' / −'+fmt(b)+'</span><b class="'+(a-b<0?'low':'ok')+'">'+fmt(a-b)+'</b>'+((ti[k]||to[k])?'<div class="mu" style="width:100%">منها تحويلات: دخل '+fmt(ti[k]||0)+' / خرج '+fmt(to[k]||0)+'</div>':'')+'<div class="mu" style="width:100%">الرصيد منذ بداية التسجيل: <b>'+fmt(bal[k]||0)+'</b></div></div>'}).join('');
  var fo=sum(all.filter(function(c){return c.pm==PMX}),'a'),od=S.dep.filter(function(x){return x.st=='open'});
- return '<div class="card"><h2>الدرج والمحافظ (تحصيل وصرف)</h2><div class="mu">لكل طريقة: ما دخلها / ما اتصرف منها (شامل التحويلات بين الحسابات) / الصافي خلال الفترة المختارة</div>'+(rows?rows+'<div class="bar"><b>الإجمالي (من غير التحويلات)</b><span class="mu">+'+fmt(tc)+' / −'+fmt(te)+'</span><b>'+fmt(tc-te)+'</b></div>':'<div class="empty">لا يوجد</div>')+(fo?'<div class="mu">مدفوع من عربون سابق: '+fmt(fo)+' (غير محسوب في الإجمالي)</div>':'')+'<div class="mu" style="margin-top:6px">عربون مفتوح حاليًا: '+od.length+' بإجمالي '+fmt(sum(od,'amt'))+'</div><button class="btn s o" style="margin-top:10px" onclick="trfModal()">+ تحويل بين الحسابات</button>'+
+ return '<div class="card"><h2>الدرج والمحافظ (تحصيل وصرف)</h2><div class="mu">لكل حساب: ما دخله / ما اتصرف منه (شامل التحويلات) / الصافي خلال الفترة المختارة، وتحته الرصيد التراكمي منذ بداية التسجيل في التطبيق</div>'+(rows?rows+'<div class="bar"><b>الإجمالي (من غير التحويلات)</b><span class="mu">+'+fmt(tc)+' / −'+fmt(te)+'</span><b>'+fmt(tc-te)+'</b></div>':'<div class="empty">لا يوجد</div>')+(fo?'<div class="mu">مدفوع من عربون سابق: '+fmt(fo)+' (غير محسوب في الإجمالي)</div>':'')+'<div class="mu" style="margin-top:6px">عربون مفتوح حاليًا: '+od.length+' بإجمالي '+fmt(sum(od,'amt'))+'</div><button class="btn s o" style="margin-top:10px" onclick="trfModal()">+ تحويل بين الحسابات</button>'+
  (trs.length?'<div style="margin-top:8px">'+trs.slice(0,6).map(function(t){return '<div class="bar"><span>'+esc(t.from)+' ← '+esc(t.to)+(t.note?' — '+esc(t.note):'')+'<div class="mu">'+esc(t.date)+(t.fee?' | رسوم '+fmt(t.fee):'')+'</div></span><span>'+fmt(t.amt)+' <button class="btn s r" onclick="delTrf(\''+t.id+'\')">✕</button></span></div>'}).join('')+'</div>':'')+'</div>'}
-function trfModal(){var opt=function(sel){return PMS.map(function(m,i){return '<option'+(i==sel?' selected':'')+'>'+m+'</option>'}).join('')};
+function trfModal(){var opt=function(sel){return PMW.map(function(m,i){return '<option'+(i==sel?' selected':'')+'>'+m+'</option>'}).join('')};
  modal('تحويل بين الحسابات','<label>من</label><select id="f_f">'+opt(1)+'</select><label>إلى</label><select id="f_t">'+opt(2)+'</select>'+fld('f_a','المبلغ','',1)+fld('f_fee','رسوم التحويل (لو في)','',1)+fld('f_n','ملاحظة','')+'<div class="mu" style="margin-top:6px">بتاريخ '+D+'. الرسوم بتتسجل كمصروف على الحساب اللي اتحول منه.</div>',function(q){
   var f=q('#f_f').value,t=q('#f_t').value,a=num(q,'#f_a'),fee=num(q,'#f_fee');
   if(f==t){toast('اختار حسابين مختلفين');return false}if(a<=0){toast('اكتب المبلغ');return false}
